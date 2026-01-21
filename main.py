@@ -175,43 +175,49 @@ def write_json_report(
 
 
 
-def sort_by_temperature(infos: List[ImageInfo], out_dir: Path) -> None:
+def sort_by_temperature(infos: List[ImageInfo], out_dir: Path, *, dry_run: bool = False) -> None:
     for info in infos:
         temp_folder = out_dir / "by_temperature" / info.temp
         target = temp_folder / info.path.name
-
+        
         if target.exists():
             stem = target.stem
             suffix = target.suffix
             i = 2
+            
             while target.exists():
                 target = temp_folder / f"{stem} ({i}){suffix}"
                 i += 1
 
-        safe_copy(info.path, target)
+        safe_copy(info.path, target, dry_run=dry_run)
 
 
-def safe_copy(src: Path, dst: Path) -> None:
+def safe_copy(src: Path, dst: Path, *, dry_run: bool = False) -> None:
+    if dry_run:
+        print(f"DRY RUN: {src} -> {dst}")
+        return
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, dst)
 
 
-def sort_by_resolution(infos: List[ImageInfo], out_dir: Path) -> None:
+def sort_by_resolution(infos: List[ImageInfo], out_dir: Path, *, dry_run: bool = False) -> None:
     for info in infos:
         res_folder = out_dir / "by_resolution" / f"{info.width}x{info.height}"
         target = res_folder / info.path.name
-        # Avoid overwriting files with same name
+        
         if target.exists():
             stem = target.stem
             suffix = target.suffix
             i = 2
+            
             while target.exists():
                 target = res_folder / f"{stem} ({i}){suffix}"
                 i += 1
-        safe_copy(info.path, target)
+                
+        safe_copy(info.path, target, dry_run=dry_run)
 
 
-def sort_by_extension(infos: List[ImageInfo], out_dir: Path) -> None:
+def sort_by_extension(infos: List[ImageInfo], out_dir: Path, *, dry_run: bool = False) -> None:
     for info in infos:
         ext_folder = out_dir / "by_extension" / info.ext
         target = ext_folder / info.path.name
@@ -225,13 +231,14 @@ def sort_by_extension(infos: List[ImageInfo], out_dir: Path) -> None:
                 target = ext_folder / f"{stem} ({i}){suffix}"
                 i += 1
 
-        safe_copy(info.path, target)
+        safe_copy(info.path, target, dry_run=dry_run)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="ArtVault: scan and sort art assets.")
     parser.add_argument("input_folder", type=str, help="Folder to scan recursively")
     parser.add_argument("--sort", action="store_true", help="Copy files into ./sorted/by_resolution")
+    parser.add_argument("--dry-run", action="store_true", help="Preview sort result without writing any files (only used via --sort)"),
     args = parser.parse_args()
 
     root = Path(args.input_folder).expanduser().resolve()
@@ -246,11 +253,15 @@ def main() -> None:
 
     if args.sort:
         out_dir = Path.cwd() / "sorted"
-        sort_by_resolution(infos, out_dir)
-        sort_by_extension(infos, out_dir)
-        sort_by_temperature(infos, out_dir)
-        print(f"\nSorted copy created at: {out_dir.resolve()}")
-
+        sort_by_resolution(infos, out_dir, dry_run=args.dry_run)
+        sort_by_extension(infos, out_dir, dry_run=args.dry_run)
+        sort_by_temperature(infos, out_dir, dry_run=args.dry_run)
+        
+        if args.dry_run:
+            print(f"\nDRY RUN: Only simulated result! No folders were copied.") 
+            print(f"\nSort result would be applied to: {out_dir.resolve()}")
+        else:
+            print(f"nSUCCESS: Sorted copy created at: {out_dir.resolve()}")
 
 if __name__ == "__main__":
     main()
