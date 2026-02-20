@@ -39,7 +39,7 @@ def classify_temperature(img_path: Path) -> str:
         with Image.open(img_path) as img:
             img = img.convert("RGB")
             img = img.resize((64, 64))  # fast sampling
-            pixels = list(img.getdata())
+            pixels = list(get_flattened_data())
     except Exception:
         return "unknown"
 
