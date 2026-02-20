@@ -174,30 +174,40 @@ def write_json_report(
         json.dump(report, f, indent=2)
 
 
-
-def sort_by_temperature(infos: List[ImageInfo], out_dir: Path, *, dry_run: bool = False) -> None:
-    for info in infos:
-        temp_folder = out_dir / "by_temperature" / info.temp
-        target = temp_folder / info.path.name
-        
-        if target.exists():
-            stem = target.stem
-            suffix = target.suffix
-            i = 2
-            
-            while target.exists():
-                target = temp_folder / f"{stem} ({i}){suffix}"
-                i += 1
-
-        safe_copy(info.path, target, dry_run=dry_run)
-
-
 def safe_copy(src: Path, dst: Path, *, dry_run: bool = False) -> None:
     if dry_run:
         print(f"DRY RUN: {src} -> {dst}")
         return
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, dst)
+    
+    
+def uniquify_path(target: Path, *, dry_run: bool = False) -> Path:
+    if dry_run:
+        return target
+        
+    if not target.exists():
+        return target
+        
+    stem = target.stem
+    suffix = target.suffix
+    i = 2
+    while True:
+        candidate = target.with_name(f"{stem} ({i}){suffix}")
+        if not candidate.exists():
+            return candidate
+        i += 1
+
+
+def sort_by_temperature(infos: List[ImageInfo], out_dir: Path, *, dry_run: bool = False) -> None:
+    for info in infos:
+        temp_folder = out_dir / "by_temperature" / info.temp
+        target = temp_folder / info.path.name
+        
+        #uniquify targeting and filenaming method
+        target = uniquify_path(target)
+        
+        safe_copy(info.path, target, dry_run=dry_run)
 
 
 def sort_by_resolution(infos: List[ImageInfo], out_dir: Path, *, dry_run: bool = False) -> None:
@@ -205,15 +215,9 @@ def sort_by_resolution(infos: List[ImageInfo], out_dir: Path, *, dry_run: bool =
         res_folder = out_dir / "by_resolution" / f"{info.width}x{info.height}"
         target = res_folder / info.path.name
         
-        if target.exists():
-            stem = target.stem
-            suffix = target.suffix
-            i = 2
-            
-            while target.exists():
-                target = res_folder / f"{stem} ({i}){suffix}"
-                i += 1
-                
+        #uniquify targeting and filenaming method
+        target = uniquify_path(target)
+        
         safe_copy(info.path, target, dry_run=dry_run)
 
 
@@ -222,27 +226,29 @@ def sort_by_extension(infos: List[ImageInfo], out_dir: Path, *, dry_run: bool = 
         ext_folder = out_dir / "by_extension" / info.ext
         target = ext_folder / info.path.name
 
-        # Avoid overwriting files with same name
-        if target.exists():
-            stem = target.stem
-            suffix = target.suffix
-            i = 2
-            while target.exists():
-                target = ext_folder / f"{stem} ({i}){suffix}"
-                i += 1
-
+        # uniquify targeting and filenaming method
+        target = uniquify_path(target)
+        
         safe_copy(info.path, target, dry_run=dry_run)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="ArtVault: scan and sort art assets.")
-    parser.add_argument("input_folder", type=str, help="Folder to scan recursively")
-    parser.add_argument("--sort", action="store_true", help="Copy files into ./sorted/by_resolution")
-    parser.add_argument("--dry-run", action="store_true", help="Preview sort result without writing any files (only used via --sort)"),
+    parser.add_argument("input_folder", type=str, help="Folder to scan recursively.")
+    parser.add_argument("--sort", action="store_true", help="Copy files into sorted subfolders.")
+    parser.add_argument("--dry-run", action="store_true", help="Preview sort result without writing any files.")
     args = parser.parse_args()
 
     root = Path(args.input_folder).expanduser().resolve()
-    infos, errors = scan_images(root)
+        
+    try:
+        infos, errors = scan_images(root)
+    except ValueError as e:
+            print(f"\nError: {e}")
+            print("Tip: Provide a valid folder path. Example:")
+            print(' py main.py "C:\\Users\\You\\Pictures" ')
+            return
+            
     summary = summarize(infos)
     print_summary(summary, errors)
     
@@ -261,7 +267,7 @@ def main() -> None:
             print(f"\nDRY RUN: Only simulated result! No folders were copied.") 
             print(f"\nSort result would be applied to: {out_dir.resolve()}")
         else:
-            print(f"nSUCCESS: Sorted copy created at: {out_dir.resolve()}")
+            print(f"\nSUCCESS: Sorted copy created at: {out_dir.resolve()}")
 
 if __name__ == "__main__":
     main()
